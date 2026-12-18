@@ -1,0 +1,104 @@
+<!doctype html><html lang="el"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Οικογενειακά Οικονομικά</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f5f4a">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f3f5f2;--cd:#fff;--tx:#1b2420;--mu:#66736d;--pr:#1f5f4a;--on:#fff;--rd:#b3372b;--or:#a9650b;--bd:#dde3de}
+@media(prefers-color-scheme:dark){:root{--bg:#121815;--cd:#1b2420;--tx:#e7eee9;--mu:#92a29a;--pr:#5fc3a0;--on:#0d1a14;--rd:#f28b80;--or:#e8b35b;--bd:#2b3731}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) 0 90px}
+header{padding:16px 16px 4px}h1{font-size:1.3rem;margin:0}h2{font-size:1rem;margin:18px 0 8px}
+#v{padding:0 12px;max-width:640px;margin:auto}
+.cd{background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:8px 0}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.sum b{display:block;font-size:1.05rem}.sum small,small{color:var(--mu)}
+.it{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.it .gr{flex:1;min-width:150px}.it .gr small{display:block}.am{font-weight:600}
+.ac{display:flex;gap:6px;width:100%;justify-content:flex-end}
+button,select,input{font:inherit;color:inherit}button{background:var(--cd);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;min-height:40px}
+button.pr{background:var(--pr);color:var(--on);border-color:var(--pr)}button.big{width:100%;margin:8px 0}
+.chip{font-size:.78rem;background:var(--bd);border-radius:20px;padding:2px 9px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chips .on{background:var(--pr);color:var(--on)}
+.late{color:var(--rd)}.soon{color:var(--or)}.done{opacity:.55}.pos{color:var(--pr)}.neg{color:var(--rd)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:12px 2px;font-size:.82rem;color:var(--mu)}nav button.on{color:var(--pr);font-weight:700;box-shadow:inset 0 3px var(--pr)}
+dialog{border:1px solid var(--bd);border-radius:12px;background:var(--cd);color:var(--tx);width:min(92vw,420px);padding:16px}dialog::backdrop{background:#0008}
+label{display:block;margin:8px 0;font-size:.9rem;color:var(--mu)}label input:not([type=checkbox]),label select{display:block;width:100%;padding:9px;margin-top:3px;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
+label.ck{display:flex;gap:10px;align-items:center;color:var(--tx)}.row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.th{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--bd)}.alert{border-color:var(--rd);background:color-mix(in srgb,var(--rd) 10%,var(--cd))}
+</style></head><body>
+<header><h1>Οικογενειακά οικονομικά</h1></header><main id="v"></main><nav id="nv"></nav>
+<script>
+const K='oikonomika_v1',uid=()=>Math.random().toString(36).slice(2,9);
+function ld(d){return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
+const today=()=>ld(new Date()),days=d=>Math.round((new Date(d+'T00:00')-new Date(today()+'T00:00'))/864e5);
+function addM(s){const d=new Date(s+'T12:00'),k=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(k,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return ld(d)}
+const eur=n=>(n||0).toLocaleString('el-GR',{style:'currency',currency:'EUR'});
+const CATS=['Σούπερ μάρκετ','Πάγια','Παιδιά','Υγεία','Μεταφορές','Διασκέδαση','Μισθός','Άλλο'];
+function seed(){const n=new Date(),d=ld(new Date(n.getFullYear(),n.getMonth(),10));
+return{bills:['Ενοίκιο','Ρεύμα','Κοινόχρηστα','Κινητά τηλέφωνα','Σταθερό / Internet','Δάνειο'].map(x=>({id:uid(),name:x,kid:'',amount:0,due:d,rec:true,paid:false})),tx:[],last:{},set:{notify:true,days:3,kids:true,rec:true}}}
+let S=JSON.parse(localStorage.getItem(K)||'null')||seed(),tab='home',flt='';
+const save=()=>{localStorage.setItem(K,JSON.stringify(S));render()};
+const $=s=>document.querySelector(s);
+/* IndexedDB για φωτογραφίες αποδείξεων */
+const db=new Promise(r=>{const q=indexedDB.open('oikonomika',1);q.onupgradeneeded=()=>q.result.createObjectStore('r',{keyPath:'id'});q.onsuccess=()=>r(q.result)});
+const idb=async(m,f)=>{const d=await db;return new Promise(r=>{const t=d.transaction('r',m),q=f(t.objectStore('r'));t.oncomplete=()=>r(q&&q.result)})};
+const shrink=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.72)};i.src=URL.createObjectURL(f)});
+/* Φόρμα */
+function form(title,fields,vals,cb){const d=document.createElement('dialog');
+d.innerHTML=`<form method="dialog"><h3>${title}</h3>${fields.map(([k,l,t,o])=>t=='check'?`<label class=ck><input type=checkbox name="${k}" ${vals[k]?'checked':''}>${l}</label>`:`<label>${l}${t=='select'?`<select name="${k}">${o.map(x=>`<option ${vals[k]==x?'selected':''}>${x}</option>`).join('')}</select>`:t=='file'?`<input type=file name="${k}" accept="image/*" capture="environment">`:`<input name="${k}" type="${t}" value="${vals[k]??''}" ${t=='number'?'step=0.01 inputmode=decimal':''}>`}</label>`).join('')}<div class=row><button value=x>Άκυρο</button><button value=ok class=pr>Αποθήκευση</button></div></form>`;
+document.body.append(d);d.showModal();d.onclose=()=>d.remove();
+d.querySelector('form').onsubmit=e=>{if(e.submitter.value!='ok')return;const f=e.target,o={};
+fields.forEach(([k,,t])=>o[k]=t=='check'?f[k].checked:t=='file'?f[k].files[0]:t=='number'?parseFloat(f[k].value)||0:f[k].value);cb(o)}}
+/* Πληρωμές */
+const BF=[['name','Όνομα (π.χ. Ενοίκιο, Κολύμβηση)','text'],['kid','Παιδί (αν είναι δραστηριότητα)','text'],['amount','Ποσό €','number'],['due','Ημερομηνία λήξης / πληρωμής','date'],['rec','Επαναλαμβάνεται κάθε μήνα','check']];
+const addB=()=>form('Νέα πληρωμή',BF,{due:today(),rec:true},o=>{if(!o.name)return;S.bills.push({id:uid(),paid:false,...o});save()});
+const editB=id=>{const b=S.bills.find(x=>x.id==id);form('Επεξεργασία',BF,b,o=>{Object.assign(b,o);save()})};
+const delB=id=>{if(confirm('Διαγραφή;')){S.bills=S.bills.filter(x=>x.id!=id);save()}};
+function pay(id){const b=S.bills.find(x=>x.id==id);
+form('Πληρωμή: '+b.name,[['amount','Ποσό που πληρώθηκε €','number'],['date','Ημερομηνία πληρωμής','date']],{amount:b.amount,date:today()},o=>{
+S.tx.push({id:uid(),date:o.date,type:'out',cat:b.kid?'Παιδιά':'Πάγια',desc:b.name+(b.kid?' – '+b.kid:''),amount:o.amount});b.lastPaid=o.date;
+if(b.rec){b.due=addM(b.due);b.amount=o.amount||b.amount}else b.paid=true;save()})}
+function badge(b){const d=days(b.due);return d<0?`<span class=late>εκπρόθεσμο ${-d} ημ.</span>`:d==0?`<span class=late>λήγει σήμερα</span>`:d<=S.set.days?`<span class=soon>σε ${d} ημ.</span>`:`σε ${d} ημ.`}
+const bill=b=>`<div class="cd it ${!b.rec&&b.paid?'done':''}"><div class=gr><b>${b.name}</b> ${b.kid?`<span class=chip>${b.kid}</span>`:''}<small>${b.due.split('-').reverse().join('/')} · ${b.paid&&!b.rec?'πληρώθηκε':badge(b)}</small></div><div class=am>${eur(b.amount)}</div><div class=ac>${b.paid&&!b.rec?'':`<button class=pr onclick="pay('${b.id}')">Πληρώθηκε</button>`}<button onclick="editB('${b.id}')">Αλλαγή</button><button onclick="delB('${b.id}')">Διαγραφή</button></div></div>`;
+/* Κινήσεις */
+const addT=()=>form('Νέα κίνηση',[['type','Είδος','select',['Έξοδο','Έσοδο']],['date','Ημερομηνία','date'],['cat','Κατηγορία','select',CATS],['desc','Περιγραφή','text'],['amount','Ποσό €','number']],{date:today()},o=>{S.tx.push({id:uid(),date:o.date,type:o.type=='Έσοδο'?'in':'out',cat:o.cat,desc:o.desc,amount:o.amount});save()});
+const delT=id=>{if(confirm('Διαγραφή;')){S.tx=S.tx.filter(x=>x.id!=id);save()}};
+/* Αποδείξεις */
+function addR(){form('Σάρωση απόδειξης',[['img','Φωτογραφία (κάμερα ή αρχείο)','file'],['kind','Είδος','select',['Σούπερ μάρκετ','Λογαριασμός','Άλλο']],['date','Ημερομηνία','date'],['amount','Σύνολο €','number'],['note','Σημείωση','text'],['asTx','Καταχώρηση και ως έξοδο','check']],{date:today(),asTx:true},async o=>{
+const img=o.img?await shrink(o.img):null,id=uid();await idb('readwrite',s=>s.put({id,kind:o.kind,date:o.date,amount:o.amount,note:o.note,checked:false,img}));
+if(o.asTx&&o.amount)S.tx.push({id:uid(),date:o.date,type:'out',cat:o.kind=='Σούπερ μάρκετ'?o.kind:'Άλλο',desc:o.kind+(o.note?' – '+o.note:''),amount:o.amount});save()})}
+async function chk(id,v){const r=await idb('readonly',s=>s.get(id));r.checked=v;await idb('readwrite',s=>s.put(r))}
+async function delR(id){if(confirm('Διαγραφή απόδειξης;')){await idb('readwrite',s=>s.delete(id));render()}}
+async function viewR(id){const r=await idb('readonly',s=>s.get(id));if(!r.img)return;const d=document.createElement('dialog');d.innerHTML=`<img src="${URL.createObjectURL(r.img)}" style="width:100%"><div class=row><button>Κλείσιμο</button></div>`;document.body.append(d);d.showModal();d.onclose=()=>d.remove();d.querySelector('button').onclick=()=>d.close()}
+/* Ειδοποιήσεις */
+async function ask(){if(!('Notification' in window))return alert('Η συσκευή δεν υποστηρίζει ειδοποιήσεις.');await Notification.requestPermission();render();check()}
+async function check(){if(!S.set.notify||!('Notification' in window)||Notification.permission!='granted')return;const t=today();
+for(const b of S.bills.filter(b=>!(b.paid&&!b.rec)&&days(b.due)<=S.set.days)){if(S.last[b.id]==t)continue;S.last[b.id]=t;const d=days(b.due);
+const m=`${b.name}: ${eur(b.amount)} – ${d<0?'εκπρόθεσμο':d==0?'λήγει σήμερα':'λήγει σε '+d+' ημέρες'}`,reg=await navigator.serviceWorker?.getRegistration();
+reg?reg.showNotification('Πληρωμή που εκκρεμεί',{body:m,icon:'icon-192.png',tag:b.id}):new Notification('Πληρωμή που εκκρεμεί',{body:m})}
+localStorage.setItem(K,JSON.stringify(S))}
+/* Excel */
+async function xl(){const R=await idb('readonly',s=>s.getAll()),wb=XLSX.utils.book_new(),add=(n,a)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),n);
+add('Πληρωμές',S.bills.map(b=>({'Όνομα':b.name,'Παιδί':b.kid,'Ποσό':b.amount,'Λήξη':b.due,'Μηνιαία':b.rec?'Ναι':'Όχι','Πληρωμένο':b.paid?'Ναι':'Όχι','Τελευταία πληρωμή':b.lastPaid||''})));
+add('Κινήσεις',[...S.tx].sort((a,b)=>a.date<b.date?1:-1).map(x=>({'Ημερομηνία':x.date,'Είδος':x.type=='in'?'Έσοδο':'Έξοδο','Κατηγορία':x.cat,'Περιγραφή':x.desc,'Ποσό':x.amount})));
+add('Αποδείξεις',R.map(r=>({'Ημερομηνία':r.date,'Είδος':r.kind,'Ποσό':r.amount,'Σημείωση':r.note,'Ελέγχθηκε':r.checked?'Ναι':'Όχι'})));
+XLSX.writeFile(wb,'oikonomika_'+today()+'.xlsx')}
+/* Οθόνες */
+const setS=(k,v)=>{S.set[k]=v;save()};
+async function render(){const T=[['home','Αρχική'],['pay','Πληρωμές'],['tx','Κινήσεις'],...(S.set.rec?[['rec','Αποδείξεις']]:[]),['set','Ρυθμίσεις']];if(!T.some(x=>x[0]==tab))tab='home';
+$('#nv').innerHTML=T.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
+const bs=[...S.bills].sort((a,b)=>a.due<b.due?-1:1),open=bs.filter(b=>!(b.paid&&!b.rec));let h='';
+if(tab=='home'){const m=today().slice(0,7),tm=S.tx.filter(x=>x.date.slice(0,7)==m),i=tm.filter(x=>x.type=='in').reduce((a,x)=>a+x.amount,0),o=tm.filter(x=>x.type=='out').reduce((a,x)=>a+x.amount,0),urg=open.filter(b=>days(b.due)<=S.set.days);
+h=`<h2>Αυτός ο μήνας</h2><div class="cd sum"><div><small>Έσοδα</small><b class=pos>${eur(i)}</b></div><div><small>Έξοδα</small><b class=neg>${eur(o)}</b></div><div><small>Υπόλοιπο</small><b>${eur(i-o)}</b></div></div>`+
+(urg.length?`<h2>Χρειάζονται πληρωμή</h2>${urg.map(bill).join('')}`:`<div class=cd>Δεν λήγει τίποτα τις επόμενες ${S.set.days} ημέρες.</div>`)+
+`<h2>Επόμενες λήξεις</h2>${open.filter(b=>days(b.due)>S.set.days).slice(0,5).map(bill).join('')||'<div class=cd><small>Καμία ακόμα.</small></div>'}`;
+if(S.set.notify&&'Notification' in window&&Notification.permission!='granted')h+=`<button class="big" onclick="ask()">Ενεργοποίηση ειδοποιήσεων λήξης</button>`}
+if(tab=='pay'){const kids=[...new Set(S.bills.map(b=>b.kid).filter(Boolean))];
+h=`<button class="pr big" onclick="addB()">+ Νέα πληρωμή</button>`+(S.set.kids&&kids.length?`<div class=chips>${['',...kids].map(k=>`<button class="chip ${flt==k?'on':''}" onclick="flt='${k}';render()">${k||'Όλα'}</button>`).join('')}</div>`:'')+bs.filter(b=>!flt||b.kid==flt).map(bill).join('')}
+if(tab=='tx')h=`<button class="pr big" onclick="addT()">+ Νέα κίνηση</button>`+([...S.tx].sort((a,b)=>a.date<b.date?1:-1).map(x=>`<div class="cd it"><div class=gr><b>${x.desc||x.cat}</b><small>${x.date.split('-').reverse().join('/')} · ${x.cat}</small></div><div class="am ${x.type=='in'?'pos':'neg'}">${x.type=='in'?'+':'−'}${eur(x.amount)}</div><button onclick="delT('${x.id}')">Διαγραφή</button></div>`).join('')||'<div class=cd><small>Δεν υπάρχουν κινήσεις. Προσθέστε το πρώτο έσοδο ή έξοδο.</small></div>');
+if(tab=='rec'){const R=(await idb('readonly',s=>s.getAll())).sort((a,b)=>a.date<b.date?1:-1);
+h=`<button class="pr big" onclick="addR()">+ Σάρωση απόδειξης</button>`+(R.map(r=>`<div class="cd it">${r.img?`<img class=th src="${URL.createObjectURL(r.img)}" onclick="viewR('${r.id}')">`:''}<div class=gr><b>${r.kind} · ${eur(r.amount)}</b><small>${r.date.split('-').reverse().join('/')} ${r.note||''}</small></div><label class=ck><input type=checkbox ${r.checked?'checked':''} onchange="chk('${r.id}',this.checked)">Ελέγχθηκε</label><button onclick="delR('${r.id}')">Διαγραφή</button></div>`).join('')||'<div class=cd><small>Δεν υπάρχουν αποδείξεις. Τράβηξε φωτογραφία για έλεγχο αργότερα.</small></div>')}
+if(tab=='set')h=`<h2>Εξατομίκευση</h2><div class=cd><label class=ck><input type=checkbox ${S.set.notify?'checked':''} onchange="setS('notify',this.checked)">Ειδοποιήσεις για λήξεις</label><label>Ειδοποίηση πριν τη λήξη (ημέρες)<input type=number min=0 max=30 value="${S.set.days}" onchange="setS('days',+this.value)"></label><label class=ck><input type=checkbox ${S.set.kids?'checked':''} onchange="setS('kids',this.checked)">Φίλτρο ανά παιδί στις πληρωμές</label><label class=ck><input type=checkbox ${S.set.rec?'checked':''} onchange="setS('rec',this.checked)">Καρτέλα αποδείξεων</label></div><button class=big onclick="ask()">Άδεια ειδοποιήσεων</button><button class="pr big" onclick="xl()">Εξαγωγή σε Excel</button>`;
+$('#v').innerHTML=h}
+render();check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
